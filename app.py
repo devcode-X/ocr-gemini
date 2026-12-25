@@ -79,19 +79,20 @@ Numbers must be numbers (not strings).
 # =============================
 # PDF → IMAGE (PyMuPDF)
 # =============================
-def pdf_to_images(pdf_bytes):
-    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-    images = []
+def first_page(pdf_bytes):
+    if not pdf_bytes or len(pdf_bytes) > 10 * 1024**2:
+        raise ValueError("Choose a PDF up to 10 MiB.")
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+        if doc.needs_pass or not doc.page_count:
+            raise ValueError("An unlocked PDF with at least one page is required.")
+        page = doc[0]
+        if max(page.rect.width, page.rect.height) > 20000:
+            raise ValueError("Oversized PDF page.")
+        scale = min(300 / 72, 3200 / max(page.rect.width, page.rect.height, 1))
+        pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csRGB, alpha=False)
+        return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
 
-    for page in doc:
-        pix = page.get_pixmap(dpi=300)
-        img_bytes = pix.tobytes("png")
-        image = Image.open(io.BytesIO(img_bytes))
-        images.append(image)
 
-    return images
-
-# =============================
 # OCR FUNCTIONS
 # =============================
 def extract_from_image(image: Image.Image):
@@ -110,10 +111,10 @@ def extract_from_image(image: Image.Image):
 
 
 def extract_invoice_from_pdf(pdf_bytes):
-    images = pdf_to_images(pdf_bytes)
+    image = first_page(pdf_bytes)
 
     # Process first page (most invoices are single-page)
-    raw_json = extract_from_image(images[0])
+    raw_json = extract_from_image(image)
     return json.loads(raw_json)
 
 # =============================
@@ -124,9 +125,14 @@ uploaded_file = st.file_uploader(
     type=["pdf"]
 )
 
-if uploaded_file and st.button("🚀 Extract Invoice"):
+consent = st.checkbox("I have permission to send the first invoice page to Gemini.")
+if uploaded_file and consent and st.button("🚀 Extract Invoice"):
     with st.spinner("Processing invoice..."):
-        result = extract_invoice_from_pdf(uploaded_file.read())
+        try:
+            result = extract_invoice_from_pdf(uploaded_file.read())
+        except Exception:
+            st.error("Could not read the first page. Check the PDF and Gemini settings.")
+            st.stop()
 
         st.subheader("📦 Extracted JSON")
         st.json(result)

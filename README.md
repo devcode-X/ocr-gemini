@@ -1,5 +1,7 @@
 # 👁️ ocr-gemini
 
+The OCR interface sends only the first page of an approved PDF to Gemini. The limit is 10 MiB. Avoid confidential invoices and review the extracted fields before use.
+
 > **See what others miss** — A document OCR pipeline that harnesses Google Gemini Vision to extract text and structure from images with LLM-grade accuracy.
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
